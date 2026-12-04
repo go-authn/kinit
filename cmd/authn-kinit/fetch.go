@@ -57,13 +57,25 @@ type credInfo struct {
 	Start, End             time.Time
 }
 
+// safeUnmarshal runs a gokrb5 decoder and turns its panic into an error: the
+// decoders index into attacker-controlled bytes without checking lengths
+// (messages/Ticket.go reads byte 1 of a one-byte field).
+func safeUnmarshal(unmarshal func([]byte) error, b []byte) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("malformed ASN.1 (decoder panic: %v)", r)
+		}
+	}()
+	return unmarshal(b)
+}
+
 // describeCred parses a KRB-CRED and refuses one this tool cannot use: not
 // one ticket, an encrypted EncKrbCredPart (the provider sends etype 0 over
 // TLS; anything else is not what it was told to expect), no session key, or a
 // ticket already over.
 func describeCred(b []byte, now time.Time) (credInfo, error) {
 	var k messages.KRBCred
-	if err := k.Unmarshal(b); err != nil {
+	if err := safeUnmarshal(k.Unmarshal, b); err != nil {
 		return credInfo{}, fmt.Errorf("not a KRB-CRED: %w", err)
 	}
 	if len(k.Tickets) != 1 {
@@ -73,7 +85,7 @@ func describeCred(b []byte, now time.Time) (credInfo, error) {
 		return credInfo{}, fmt.Errorf("the credential part is encrypted (etype %d); only etype 0 is accepted", k.EncPart.EType)
 	}
 	var part messages.EncKrbCredPart
-	if err := part.Unmarshal(k.EncPart.Cipher); err != nil {
+	if err := safeUnmarshal(part.Unmarshal, k.EncPart.Cipher); err != nil {
 		return credInfo{}, fmt.Errorf("EncKrbCredPart: %w", err)
 	}
 	if len(part.TicketInfo) != 1 {
