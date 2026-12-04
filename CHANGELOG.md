@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.5
+
+- Fixed: a malformed KRB-CRED no longer crashes `authn-kinit`. gokrb5's
+  `messages.KRBCred.Unmarshal` indexes byte 1 of a one-byte tickets field
+  (`messages/Ticket.go:134`, "index out of range [1] with length 1"); the
+  answer of a provider or a credential file could trigger it. Both decoders in
+  `describeCred` now run under a recover and the input is refused with an
+  error. Regression test and a fuzz target (`FuzzDescribeCred`, corpus
+  committed) cover it. Found by the 2026-12-04 go-authn security audit.
+
 ## v0.3.4
 
 - Fixed (#14): `setup --kdc-proxy` no longer runs `ksetup /addkdc`. A
