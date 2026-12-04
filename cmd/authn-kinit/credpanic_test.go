@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jcmturner/gokrb5/v8/messages"
 )
 
 // panicCred is a KRB-CRED whose [2] tickets field holds one content byte:
@@ -27,6 +30,26 @@ func TestDescribeCredRefusesADecoderPanic(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "not a KRB-CRED") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+// A well-formed KRB-CRED whose etype-0 EncKrbCredPart is not one is refused,
+// not trusted.
+func TestDescribeCredRefusesAMalformedEncKrbCredPart(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	b := makeCred(t, now.Add(time.Hour), 0, true)
+	var k messages.KRBCred
+	if err := k.Unmarshal(b); err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(b, k.EncPart.Cipher)
+	if i < 0 || b[i] != 0x7d {
+		t.Fatal("cannot find the EncKrbCredPart in the fixture")
+	}
+	b[i] = 0x7e // wrong [APPLICATION] tag
+	_, err := describeCred(b, now)
+	if err == nil || !strings.Contains(err.Error(), "EncKrbCredPart") {
+		t.Fatalf("err = %v", err)
 	}
 }
 
