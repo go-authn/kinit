@@ -14,8 +14,8 @@ import (
 
 // maxCredSize is the largest KRB-CRED this tool reads, from a file or from a
 // provider: 64 KiB, the cap fetchTGT already puts on the provider's answer. A
-// real TGT with a PAC is a few KiB. gokrb5's ASN.1 decoders allocate about 140
-// times their input, so this bound is what keeps a hostile .kirbi from
+// real TGT with a PAC is a few KiB. gokrb5's ASN.1 decoders allocate up to
+// about 230 times their input (measured), so this bound is what keeps a hostile .kirbi from
 // exhausting memory; it is enforced at the root (describeCred, readCredFile) so
 // that no caller can skip it.
 const maxCredSize = 64 << 10
@@ -77,22 +77,55 @@ func derExtent(b []byte) (int, error) {
 	return hdr + l, nil
 }
 
-// refuseTrailing is nil when b is exactly one DER element.
-func refuseTrailing(b []byte) error {
+// maxDERDepth bounds the recursion of refuseTrailing; 64 KiB cannot nest deeper
+// than it anyway, but a stack should not be the thing that says so.
+const maxDERDepth = 64
+
+// refuseTrailing is nil when b is exactly one DER element and every
+// constructed element inside it is exactly filled by its children. gokrb5's
+// decoder (gofork asn1) ignores bytes left over at the end of a SEQUENCE or of
+// an explicit tag, so checking only the outermost length would let a second
+// payload ride along inside the message; this walks the whole tree. Primitive
+// contents (the opaque cipher of an EncryptedData) are not entered.
+func refuseTrailing(b []byte) error { return strictDER(b, 0) }
+
+func strictDER(b []byte, depth int) error {
+	if depth > maxDERDepth {
+		return errors.New("nested too deeply")
+	}
 	n, err := derExtent(b)
 	if err != nil {
 		return err
 	}
 	if n != len(b) {
-		return fmt.Errorf("%d trailing bytes after the message", len(b)-n)
+		return fmt.Errorf("%d trailing bytes after the element", len(b)-n)
+	}
+	if b[0]&0x20 == 0 {
+		return nil
+	}
+	hdr := 2
+	if b[1] >= 0x80 {
+		hdr += int(b[1] & 0x7f)
+	}
+	for rest := b[hdr:]; len(rest) > 0; {
+		m, err := derExtent(rest)
+		if err != nil {
+			return err
+		}
+		if err := strictDER(rest[:m], depth+1); err != nil {
+			return err
+		}
+		rest = rest[m:]
 	}
 	return nil
 }
 
 // safeText makes a name printable on a terminal: control characters (C0, DEL,
 // C1) and format characters (bidi overrides, zero-width) are written as \u
-// escapes, and invalid UTF-8 as \x. A principal comes from a ticket the
-// provider (or a file) controls, and an ESC in it would drive the terminal.
+// escapes, and invalid UTF-8 as \x. Line and paragraph separators too. A
+// principal comes from a ticket the provider (or a file) controls, and an ESC
+// in it would drive the terminal. Not escaped: backslash, '@', '/' and
+// invisible letters (spoofing only, no terminal effect).
 func safeText(s string) string {
 	var sb strings.Builder
 	for i := 0; i < len(s); {

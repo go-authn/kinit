@@ -35,10 +35,15 @@ var osExit = os.Exit
 
 func main() {
 	if err := RootCmd().Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "authn-kinit:", err)
+		// Escaped at the sink: an error may quote text from a ticket, a KRB-ERROR
+		// or a provider's refusal body.
+		fmt.Fprintln(os.Stderr, errorLine(err))
 		osExit(1)
 	}
 }
+
+// errorLine is what main prints for a failure.
+func errorLine(err error) string { return "authn-kinit: " + safeText(err.Error()) }
 
 // RootCmd is the command, for tests to drive.
 func RootCmd() *cobra.Command {

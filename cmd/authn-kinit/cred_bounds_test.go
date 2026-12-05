@@ -203,3 +203,67 @@ func TestFetchTGTRefusesAnOversizeAnswer(t *testing.T) {
 		t.Fatalf("len %d, err %v", len(b), err)
 	}
 }
+
+func TestErrorLineEscapes(t *testing.T) {
+	got := errorLine(errors.New("refused: \x1b[31mred\x07"))
+	if got != `authn-kinit: refused: \u001b[31mred\u0007` {
+		t.Fatalf("%q", got)
+	}
+}
+
+// derBody returns the content of the one element b.
+func derBody(b []byte) []byte {
+	hdr := 2
+	if b[1] >= 0x80 {
+		hdr += int(b[1] & 0x7f)
+	}
+	return b[hdr:]
+}
+
+// gokrb5's decoder ignores bytes left at the end of a SEQUENCE or of an
+// explicit tag, so the check walks the whole tree (review of #19).
+func TestDescribeCredRefusesTrailingBytesInsideTheMessage(t *testing.T) {
+	now := time.Now()
+	good := makeCred(t, now.Add(time.Hour), 0, true)
+	junk := []byte("payload that rides along 123456")
+	seq := derBody(good)
+	// After the SEQUENCE, inside [APPLICATION 22].
+	inApp := derTLV(0x76, append(append([]byte{}, seq...), junk...))
+	// After the last field, inside the SEQUENCE.
+	inSeq := derTLV(0x76, derTLV(0x30, append(append([]byte{}, derBody(seq)...), junk...)))
+	for name, b := range map[string][]byte{"in the application tag": inApp, "in the sequence": inSeq} {
+		if _, err := describeCred(b, now); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := describeCred(good, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStrictDERDepth(t *testing.T) {
+	b := []byte{0x04, 0x00}
+	for i := 0; i < maxDERDepth+2; i++ {
+		b = derTLV(0xa0, b)
+	}
+	if err := refuseTrailing(b); err == nil || !strings.Contains(err.Error(), "deeply") {
+		t.Fatalf("err = %v", err)
+	}
+	ok := []byte{0x04, 0x00}
+	for i := 0; i < 3; i++ {
+		ok = derTLV(0xa0, ok)
+	}
+	if err := refuseTrailing(ok); err != nil {
+		t.Fatal(err)
+	}
+	if err := refuseTrailing(derTLV(0xa0, []byte{0x04, 0x00, 0x05})); err == nil {
+		t.Fatal("a stray byte inside a constructed element was accepted")
+	}
+	// A child whose own length overruns its parent: the child's error speaks.
+	if err := refuseTrailing(derTLV(0xa0, []byte{0x04, 0x05, 1})); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("overrunning child: err = %v", err)
+	}
+	if err := refuseTrailing(nil); err == nil || !strings.Contains(err.Error(), "truncated") {
+		t.Fatalf("empty: err = %v", err)
+	}
+}
