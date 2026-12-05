@@ -40,9 +40,12 @@ func fetchTGT(ctx context.Context, hc *http.Client, issuer, access string) ([]by
 	if resp.StatusCode != http.StatusOK {
 		return nil, httpError("the provider issued no ticket", resp)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxCredSize+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(b) > maxCredSize {
+		return nil, fmt.Errorf("the provider's ticket is over %d bytes", maxCredSize)
 	}
 	return b, nil
 }
@@ -74,6 +77,12 @@ func safeUnmarshal(unmarshal func([]byte) error, b []byte) (err error) {
 // TLS; anything else is not what it was told to expect), no session key, or a
 // ticket already over.
 func describeCred(b []byte, now time.Time) (credInfo, error) {
+	if len(b) > maxCredSize {
+		return credInfo{}, fmt.Errorf("not a KRB-CRED: %d bytes, at most %d", len(b), maxCredSize)
+	}
+	if err := refuseTrailing(b); err != nil {
+		return credInfo{}, fmt.Errorf("not a KRB-CRED: %w", err)
+	}
 	var k messages.KRBCred
 	if err := safeUnmarshal(k.Unmarshal, b); err != nil {
 		return credInfo{}, fmt.Errorf("not a KRB-CRED: %w", err)
@@ -83,6 +92,9 @@ func describeCred(b []byte, now time.Time) (credInfo, error) {
 	}
 	if k.EncPart.EType != 0 {
 		return credInfo{}, fmt.Errorf("the credential part is encrypted (etype %d); only etype 0 is accepted", k.EncPart.EType)
+	}
+	if err := refuseTrailing(k.EncPart.Cipher); err != nil {
+		return credInfo{}, fmt.Errorf("EncKrbCredPart: %w", err)
 	}
 	var part messages.EncKrbCredPart
 	if err := safeUnmarshal(part.Unmarshal, k.EncPart.Cipher); err != nil {
@@ -99,8 +111,9 @@ func describeCred(b []byte, now time.Time) (credInfo, error) {
 		return credInfo{}, fmt.Errorf("the ticket ended at %s", ti.EndTime.Format(time.RFC3339))
 	}
 	return credInfo{
-		Client: ti.PName.PrincipalNameString(), Realm: ti.PRealm,
-		Service: ti.SName.PrincipalNameString(),
+		// Escaped here, once, so that no caller can print a raw ESC.
+		Client: safeText(ti.PName.PrincipalNameString()), Realm: safeText(ti.PRealm),
+		Service: safeText(ti.SName.PrincipalNameString()),
 		Start:   ti.StartTime, End: ti.EndTime,
 	}, nil
 }

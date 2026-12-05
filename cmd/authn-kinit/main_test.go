@@ -214,14 +214,20 @@ func newFakeProvider(t *testing.T, pub any, cred []byte) *fakeProvider {
 
 // makeCred builds a KRB-CRED as go-authn/kdc's Mint does: one ticket, an
 // unencrypted EncKrbCredPart.
-func makeCred(t *testing.T, end time.Time, etype int32, withKey bool) []byte {
+func makeCred(t testing.TB, end time.Time, etype int32, withKey bool) []byte {
+	t.Helper()
+	return makeCredFor(t, end, etype, withKey, "alice@univ.example")
+}
+
+// makeCredFor is makeCred for a named client principal.
+func makeCredFor(t testing.TB, end time.Time, etype int32, withKey bool, client string) []byte {
 	t.Helper()
 	kt := keytab.New()
 	if err := kt.AddEntry("krbtgt/EXAMPLE.ORG", "EXAMPLE.ORG", "k", time.Now(), 2, 18); err != nil {
 		t.Fatal(err)
 	}
 	krbtgt := types.PrincipalName{NameType: 2, NameString: []string{"krbtgt", "EXAMPLE.ORG"}}
-	cname := types.PrincipalName{NameType: 1, NameString: []string{"alice@univ.example"}}
+	cname := types.PrincipalName{NameType: 1, NameString: []string{client}}
 	fl := types.NewKrbFlags()
 	types.SetFlag(&fl, flags.Initial)
 	types.SetFlag(&fl, flags.PreAuthent)
