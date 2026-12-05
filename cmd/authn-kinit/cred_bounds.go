@@ -108,6 +108,33 @@ func safePrincipal(components []string) string {
 	return strings.Join(out, "/")
 }
 
+// invisibleLetter reports the characters that draw nothing yet are not
+// control or format characters: the Hangul fillers, the Braille blank and the
+// combining grapheme joiner.
+func invisibleLetter(r rune) bool {
+	switch r {
+	case 0x034f, 0x115f, 0x1160, 0x3164, 0xffa0, 0x2800:
+		return true
+	}
+	// Every other default-ignorable code point (the variation selectors, the
+	// Khmer inherent vowels, the Mongolian free variation selectors, unassigned
+	// ones) draws nothing either.
+	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Variation_Selector, r)
+}
+
+// separatorLookalike reports the characters that look like the name
+// separators @, / and \ (fullwidth and small forms, division and set-minus
+// signs, fraction and big solidus).
+func separatorLookalike(r rune) bool {
+	switch r {
+	case 0xff20, 0xfe6b, // @
+		0xff0f, 0x2215, 0x2044, 0x29f8, // /
+		0xff3c, 0xfe68, 0x2216, 0x29f5, 0x29f9: // \
+		return true
+	}
+	return false
+}
+
 func escapeText(s string, name bool) string {
 	var sb strings.Builder
 	for i := 0; i < len(s); {
@@ -119,7 +146,8 @@ func escapeText(s string, name bool) string {
 			// The escape of RFC 4120 and MIT's krb5: backslash, then the character.
 			sb.WriteByte('\\')
 			sb.WriteRune(r)
-		case (unicode.Is(unicode.Zs, r) && r != ' ') ||
+		case invisibleLetter(r) || (name && separatorLookalike(r)) ||
+			(unicode.Is(unicode.Zs, r) && r != ' ') ||
 			unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == ' ' || r == ' ':
 			if r > 0xffff {
 				fmt.Fprintf(&sb, `\U%08x`, r)
