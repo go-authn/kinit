@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/jcmturner/gokrb5/v8/messages"
 )
@@ -64,7 +65,17 @@ func FuzzDescribeCred(f *testing.F) {
 	f.Add(panicCred)
 	f.Add([]byte{})
 	f.Add([]byte{0x76, 0x00})
+	f.Add(makeCred(f, time.Unix(1_700_000_000, 0).Add(time.Hour), 0, true))
+	f.Add(makeCredFor(f, time.Unix(1_700_000_000, 0).Add(time.Hour), 0, true, "a\x1b[2Jb"))
 	f.Fuzz(func(t *testing.T, b []byte) {
-		_, _ = describeCred(b, time.Unix(1_700_000_000, 0))
+		info, err := describeCred(b, time.Unix(1_700_000_000, 0))
+		if err != nil {
+			return
+		}
+		for _, s := range []string{info.Client, info.Realm, info.Service} {
+			if strings.ContainsFunc(s, unicode.IsControl) {
+				t.Fatalf("a control character in %q", s)
+			}
+		}
 	})
 }

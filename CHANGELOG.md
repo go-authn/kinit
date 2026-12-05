@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.3.6
+
+Three defects found by the 2026-12-04 go-authn audit. The input here is a
+KRB-CRED (RFC 4120 5.8, a `.kirbi` file), not an MIT ccache.
+
+- Fixed: `load` read its file with no size limit, and gokrb5's decoder
+  allocates up to about 230 times its input (measured: 15.2 MB for 1677
+  minimal tickets in 64 KiB). A KRB-CRED is now at most 64 KiB
+  (`maxCredSize`), enforced at the root: `readCredFile` refuses by size before
+  reading (stat for a regular file, `io.LimitReader` for a device or FIFO),
+  `describeCred` refuses an oversized input from any caller, and the
+  provider's answer is refused rather than silently truncated. A bomb test
+  (a sparse 4 GiB file under a 64 MiB memory limit) asserts the refusal and
+  that nothing was allocated.
+- Fixed: bytes after the end of the message were ignored by the decoder and
+  passed on to the logon session. A KRB-CRED is one DER element, so trailing
+  bytes after it, inside any constructed element of it, or after the
+  EncKrbCredPart, are now refused. The decoder also skips well-formed extra
+  elements (after the first child of an explicit tag, at the end of a
+  SEQUENCE) and the header inside a Ticket's `[2]`, so the message and the
+  EncKrbCredPart are also checked against the RFC 4120 shape (every field, in
+  order, nothing else; depth-bounded).
+- Fixed: a principal or realm holding an ESC or another control, format (bidi
+  override, zero-width) or invalid-UTF-8 byte was printed as is, so a ticket
+  could drive the terminal. Such bytes are written as `\u` / `\x` escapes,
+  and so is every error line (a KRB-ERROR's text, a provider's refusal body)
+  at the one place `main` prints it.
+- `FuzzDescribeCred` now also asserts that no accepted name holds a control
+  character; seeds for the new refusals are committed.
+
 ## v0.3.5
 
 - Fixed: a malformed KRB-CRED no longer crashes `authn-kinit`. gokrb5's

@@ -214,14 +214,27 @@ func newFakeProvider(t *testing.T, pub any, cred []byte) *fakeProvider {
 
 // makeCred builds a KRB-CRED as go-authn/kdc's Mint does: one ticket, an
 // unencrypted EncKrbCredPart.
-func makeCred(t *testing.T, end time.Time, etype int32, withKey bool) []byte {
+func makeCred(t testing.TB, end time.Time, etype int32, withKey bool) []byte {
+	t.Helper()
+	return makeCredFor(t, end, etype, withKey, "alice@univ.example")
+}
+
+// makeCredFor is makeCred for a named client principal.
+func makeCredFor(t testing.TB, end time.Time, etype int32, withKey bool, client string) []byte {
+	t.Helper()
+	return makeCredTail(t, end, etype, withKey, client, nil)
+}
+
+// makeCredTail is makeCredFor with bytes appended inside the cipher, after the
+// EncKrbCredPart element.
+func makeCredTail(t testing.TB, end time.Time, etype int32, withKey bool, client string, tail []byte) []byte {
 	t.Helper()
 	kt := keytab.New()
 	if err := kt.AddEntry("krbtgt/EXAMPLE.ORG", "EXAMPLE.ORG", "k", time.Now(), 2, 18); err != nil {
 		t.Fatal(err)
 	}
 	krbtgt := types.PrincipalName{NameType: 2, NameString: []string{"krbtgt", "EXAMPLE.ORG"}}
-	cname := types.PrincipalName{NameType: 1, NameString: []string{"alice@univ.example"}}
+	cname := types.PrincipalName{NameType: 1, NameString: []string{client}}
 	fl := types.NewKrbFlags()
 	types.SetFlag(&fl, flags.Initial)
 	types.SetFlag(&fl, flags.PreAuthent)
@@ -252,7 +265,7 @@ func makeCred(t *testing.T, end time.Time, etype int32, withKey bool) []byte {
 		t.Fatal(err)
 	}
 	tb, _ := tkt.Marshal()
-	enc, _ := asn1.Marshal(types.EncryptedData{EType: etype, Cipher: derTLV(0x7d, seq)})
+	enc, _ := asn1.Marshal(types.EncryptedData{EType: etype, Cipher: append(derTLV(0x7d, seq), tail...)})
 	ctx := func(n byte, b []byte) []byte { return derTLV(0xa0|n, b) }
 	body := append(ctx(0, derTLV(0x02, []byte{5})), ctx(1, derTLV(0x02, []byte{22}))...)
 	body = append(body, ctx(2, derTLV(0x30, tb))...)

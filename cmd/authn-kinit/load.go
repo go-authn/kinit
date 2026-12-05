@@ -5,7 +5,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -22,7 +21,7 @@ func loadCmd() *cobra.Command {
 			if !injectSupported {
 				return errors.New("loading a ticket into a logon session is Windows only")
 			}
-			b, err := os.ReadFile(args[0])
+			b, err := readCredFile(args[0])
 			if err != nil {
 				return err
 			}

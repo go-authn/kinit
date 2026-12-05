@@ -32,8 +32,9 @@ a logon session is Windows only.
 the default browser (RFC 8252 loopback flow, [go-authn/rp](https://github.com/go-authn/rp):
 `127.0.0.1`, PKCE, never a web view), the person uses their passkey, and the
 program receives an access token with the `kerberos` scope. It posts that to
-`ISSUER/kerberos/tgt`, checks the KRB-CRED it gets back (one ticket, a session
-key, not expired, etype 0), and submits it with
+`ISSUER/kerberos/tgt`, checks the KRB-CRED it gets back (at most 64 KiB and exactly one DER element,
+one ticket, a session key, not expired, etype 0; names are printed with control
+characters escaped), and submits it with
 `LsaCallAuthenticationPackage(KerbSubmitTicketMessage)` to the current logon
 session. That call needs no privilege. It must run in the person's interactive
 session: from plain SSH, or as a service or SYSTEM task, it fails or fills the
