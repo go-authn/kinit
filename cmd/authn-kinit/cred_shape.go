@@ -2,7 +2,10 @@
 
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // The gokrb5 decoder (gofork asn1) is lenient in ways a hostile ticket can use
 // to carry a second payload that this tool then hands to the logon session:
@@ -27,6 +30,7 @@ type shape struct {
 	fields []field // SEQUENCE { [n] ... }
 	elem   *shape  // SEQUENCE OF
 	leaf   bool
+	tags   []byte // leaf: the accepted tag bytes; none = any primitive
 	child  *shape // for app
 }
 
@@ -36,27 +40,41 @@ type field struct {
 	sh  *shape
 }
 
+// A leaf names the universal tag(s) the decoder accepts for it. This is what
+// closes the last hole: gofork asn1 treats an optional explicit field whose
+// inner tag does not match as ABSENT, rewinds, and then never reads the rest of
+// the SEQUENCE, so a leaf of the wrong primitive type hides everything after it
+// (found by both reviews of c86b4db).
 var (
+	// shLeaf is any primitive element; the production schemas do not use it.
 	shLeaf = &shape{leaf: true}
 
-	shEncData = &shape{fields: []field{{0, false, shLeaf}, {1, true, shLeaf}, {2, false, shLeaf}}}
-	shPName   = &shape{fields: []field{{0, false, shLeaf}, {1, false, &shape{elem: shLeaf}}}}
+	shInt  = &shape{leaf: true, tags: []byte{0x02}}
+	shOct  = &shape{leaf: true, tags: []byte{0x04}}
+	shBits = &shape{leaf: true, tags: []byte{0x03}}
+	shTime = &shape{leaf: true, tags: []byte{0x18}}
+	// A Kerberos string: GeneralString, and the other string types the
+	// decoder takes for a string field (gofork asn1.go parseField).
+	shStr = &shape{leaf: true, tags: []byte{0x1b, 0x16, 0x0c, 0x13, 0x14}}
+
+	shEncData = &shape{fields: []field{{0, false, shInt}, {1, true, shInt}, {2, false, shOct}}}
+	shPName   = &shape{fields: []field{{0, false, shInt}, {1, false, &shape{elem: shStr}}}}
 	shTicket  = &shape{app: 1, child: &shape{fields: []field{
-		{0, false, shLeaf}, {1, false, shLeaf}, {2, false, shPName}, {3, false, shEncData},
+		{0, false, shInt}, {1, false, shStr}, {2, false, shPName}, {3, false, shEncData},
 	}}}
 	shKRBCred = &shape{app: 22, child: &shape{fields: []field{
-		{0, false, shLeaf}, {1, false, shLeaf}, {2, false, &shape{elem: shTicket}}, {3, false, shEncData},
+		{0, false, shInt}, {1, false, shInt}, {2, false, &shape{elem: shTicket}}, {3, false, shEncData},
 	}}}
 
-	shHostAddr = &shape{fields: []field{{0, false, shLeaf}, {1, false, shLeaf}}}
-	shEncKey   = &shape{fields: []field{{0, false, shLeaf}, {1, false, shLeaf}}}
+	shHostAddr = &shape{fields: []field{{0, false, shInt}, {1, false, shOct}}}
+	shEncKey   = &shape{fields: []field{{0, false, shInt}, {1, false, shOct}}}
 	shCredInfo = &shape{fields: []field{
-		{0, false, shEncKey}, {1, true, shLeaf}, {2, true, shPName}, {3, true, shLeaf},
-		{4, true, shLeaf}, {5, true, shLeaf}, {6, true, shLeaf}, {7, true, shLeaf},
-		{8, true, shLeaf}, {9, true, shPName}, {10, true, &shape{elem: shHostAddr}},
+		{0, false, shEncKey}, {1, true, shStr}, {2, true, shPName}, {3, true, shBits},
+		{4, true, shTime}, {5, true, shTime}, {6, true, shTime}, {7, true, shTime},
+		{8, true, shStr}, {9, true, shPName}, {10, true, &shape{elem: shHostAddr}},
 	}}
 	shEncKrbCredPart = &shape{app: 29, child: &shape{fields: []field{
-		{0, false, &shape{elem: shCredInfo}}, {1, true, shLeaf}, {2, true, shLeaf}, {3, true, shLeaf},
+		{0, false, &shape{elem: shCredInfo}}, {1, true, shInt}, {2, true, shTime}, {3, true, shInt},
 		{4, true, shHostAddr}, {5, true, shHostAddr},
 	}}}
 )
@@ -79,6 +97,9 @@ func checkShape(b []byte, sh *shape, depth int) error {
 	case sh.leaf:
 		if b[0]&0x20 != 0 {
 			return fmt.Errorf("tag %#x: a primitive element was expected", b[0])
+		}
+		if len(sh.tags) > 0 && !slices.Contains(sh.tags, b[0]) {
+			return fmt.Errorf("tag %#x: one of %x was expected", b[0], sh.tags)
 		}
 		return nil
 	case sh.child != nil:

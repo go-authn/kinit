@@ -45,9 +45,9 @@ func TestDescribeCredRefusesWhatTheDecoderRefuses(t *testing.T) {
 	good := makeCred(t, now.Add(time.Hour), 0, true)
 	f := credFields(t, good)
 
-	// pvno as an OCTET STRING: the shape accepts any primitive leaf.
+	// pvno as an INTEGER too large for an int: the shape accepts it.
 	bad := f
-	bad[0] = derTLV(0xa0, derTLV(0x04, []byte{5}))
+	bad[0] = derTLV(0xa0, derTLV(0x02, []byte{0x7f, 1, 2, 3, 4, 5, 6, 7, 8, 9}))
 	if _, err := describeCred(assembleCred(bad), now); err == nil || !strings.Contains(err.Error(), "not a KRB-CRED") {
 		t.Fatalf("pvno: err = %v", err)
 	}
@@ -67,7 +67,7 @@ func TestDescribeCredRefusesWhatTheDecoderRefuses(t *testing.T) {
 
 	// An EncKrbCredPart of the right shape that the decoder cannot read: the
 	// session key's type as an OCTET STRING.
-	key := derTLV(0x30, append(derTLV(0xa0, derTLV(0x04, []byte{1})), derTLV(0xa1, derTLV(0x04, []byte{1}))...))
+	key := derTLV(0x30, append(derTLV(0xa0, derTLV(0x02, []byte{0x7f, 1, 2, 3, 4, 5, 6, 7, 8, 9})), derTLV(0xa1, derTLV(0x04, []byte{1}))...))
 	info := derTLV(0x30, derTLV(0xa0, key))
 	part := derTLV(0x7d, derTLV(0x30, derTLV(0xa0, derTLV(0x30, info))))
 	badPart := f
