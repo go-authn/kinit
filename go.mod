@@ -3,8 +3,8 @@ module github.com/go-authn/kinit
 go 1.27.4
 
 require (
-	github.com/go-authn/harden v0.2.0
-	github.com/go-authn/rp v0.4.0
+	github.com/go-authn/harden v0.3.0
+	github.com/go-authn/rp v0.6.1
 	github.com/jcmturner/gofork v1.7.6
 	github.com/jcmturner/gokrb5/v8 v8.4.4
 	github.com/spf13/cobra v1.10.2
@@ -12,7 +12,7 @@ require (
 )
 
 require (
-	github.com/go-authn/oidc v0.4.3 // indirect
+	github.com/go-authn/oidc v0.9.0 // indirect
 	github.com/hashicorp/go-uuid v1.0.3 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jcmturner/aescts/v2 v2.0.0 // indirect
