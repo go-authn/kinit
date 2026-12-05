@@ -109,6 +109,30 @@ func TestSafeNameEscapes(t *testing.T) {
 	}
 }
 
+func TestSafeNameEscapesInvisibleLettersAndLookalikes(t *testing.T) {
+	r := func(c rune) string { return "a" + string(c) + "b" }
+	for _, c := range []rune{0x3164, 0x115f, 0x1160, 0xffa0, 0x2800, 0x34f} {
+		want := fmt.Sprintf("a\\u%04xb", c)
+		if got := safeName(r(c)); got != want {
+			t.Errorf("safeName(U+%04X) = %q, want %q", c, got, want)
+		}
+		// Invisible letters hide in a sentence too.
+		if got := safeText(r(c)); got != want {
+			t.Errorf("safeText(U+%04X) = %q, want %q", c, got, want)
+		}
+	}
+	for _, c := range []rune{0xff20, 0xfe6b, 0xff0f, 0x2215, 0x2044, 0x29f8, 0xff3c, 0xfe68, 0x2216, 0x29f5} {
+		want := fmt.Sprintf("a\\u%04xb", c)
+		if got := safeName(r(c)); got != want {
+			t.Errorf("safeName(U+%04X) = %q, want %q", c, got, want)
+		}
+	}
+	// A sentence may quote a URL with a fraction slash: only names are strict.
+	if got := safeText(r(0x2215)); got != r(0x2215) {
+		t.Errorf("safeText kept a look-alike as %q", got)
+	}
+}
+
 func TestDescribeCredEscapesNameSeparators(t *testing.T) {
 	now := time.Now()
 	b := makeCredFor(t, now.Add(time.Hour), 0, true, "a@EVIL.ORG/x\\y"+string(rune(0x200b))+string(rune(0x202e))+string(rune(0xa0)))
