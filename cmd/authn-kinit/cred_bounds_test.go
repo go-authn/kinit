@@ -3,6 +3,11 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,10 +38,11 @@ func TestReadCredFileRefusesABomb(t *testing.T) {
 	runtime.ReadMemStats(&m0)
 	_, err = readCredFile(p)
 	runtime.ReadMemStats(&m1)
-	if err == nil || !strings.Contains(err.Error(), "at most") {
+	// The stat check speaks, not the LimitReader: "4294967296 bytes".
+	if err == nil || !strings.Contains(err.Error(), "4294967296 bytes") {
 		t.Fatalf("err = %v", err)
 	}
-	if d := m1.TotalAlloc - m0.TotalAlloc; d > 1<<20 {
+	if d := m1.TotalAlloc - m0.TotalAlloc; d > 16<<10 {
 		t.Fatalf("refusing allocated %d bytes", d)
 	}
 }
@@ -126,5 +132,74 @@ func TestDescribeCredEscapesControlBytes(t *testing.T) {
 	}
 	if strings.ContainsAny(info.Client, "\x1b\x07") || info.Client != `al\u001b]0;pwned\u0007ice` {
 		t.Fatalf("Client = %q", info.Client)
+	}
+}
+
+func TestReadCredFileErrors(t *testing.T) {
+	if _, err := readCredFile(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a missing file: err = %v", err)
+	}
+	// A directory opens and stats as non-regular, and reading it fails.
+	if _, err := readCredFile(t.TempDir()); err == nil {
+		t.Fatal("a directory was read")
+	}
+}
+
+func TestDerExtentMessages(t *testing.T) {
+	for _, c := range []struct {
+		b    []byte
+		want string
+	}{
+		{nil, "truncated"},
+		{[]byte{0x7d}, "truncated"},
+		{[]byte{0x7d, 0x80}, "indefinite"},
+		{[]byte{0x7d, 0x85, 1, 2, 3, 4, 5}, "bad length"},
+		{[]byte{0x7d, 0x82, 1}, "bad length"},
+		{[]byte{0x7d, 0x05}, "exceeds"},
+		{[]byte{0x7d, 0x81, 0x05, 1}, "exceeds"},
+		{[]byte{0x7d, 0x84, 0xff, 0xff, 0xff, 0xff}, "exceeds"},
+		{[]byte{0x7f, 0x00}, "high tag"},
+	} {
+		if _, err := derExtent(c.b); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%x: err = %v, want %q", c.b, err, c.want)
+		}
+	}
+	if n, err := derExtent([]byte{0x7d, 0x81, 0x02, 1, 2, 3}); err != nil || n != 5 {
+		t.Errorf("long form: n = %d, err = %v", n, err)
+	}
+	// Both sides of the two length guards: the shortest valid elements.
+	for b, want := range map[string]int{"\x7d\x00": 2, "\x7d\x81\x00": 3, "\x7d\x84\x00\x00\x00\x01\x09": 7} {
+		if n, err := derExtent([]byte(b)); err != nil || n != want {
+			t.Errorf("%x: n = %d, err = %v, want %d", b, n, err, want)
+		}
+	}
+}
+
+// Bytes after the EncKrbCredPart, inside the cipher, are refused too.
+func TestDescribeCredRefusesTrailingBytesInTheEncPart(t *testing.T) {
+	now := time.Now()
+	b := makeCredTail(t, now.Add(time.Hour), 0, true, "alice", []byte{0, 0})
+	_, err := describeCred(b, now)
+	if err == nil || !strings.Contains(err.Error(), "EncKrbCredPart: 2 trailing") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// The provider's answer over the bound is refused, not truncated.
+func TestFetchTGTRefusesAnOversizeAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(make([]byte, maxCredSize+1))
+	}))
+	defer srv.Close()
+	_, err := fetchTGT(context.Background(), srv.Client(), srv.URL, "tok")
+	if err == nil || !strings.Contains(err.Error(), "over") {
+		t.Fatalf("err = %v", err)
+	}
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(make([]byte, maxCredSize))
+	}))
+	defer srv2.Close()
+	if b, err := fetchTGT(context.Background(), srv2.Client(), srv2.URL, "tok"); err != nil || len(b) != maxCredSize {
+		t.Fatalf("len %d, err %v", len(b), err)
 	}
 }
