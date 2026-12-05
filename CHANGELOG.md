@@ -5,9 +5,11 @@
 Residual findings of the v0.3.7 review (go-authn/kinit#20).
 
 - Fixed: names and sentences now also escape the invisible letters U+034F,
-  U+115F, U+1160, U+3164, U+FFA0 and U+2800 (`\uXXXX`), and names escape the
-  look-alikes of the separators: U+FF20 and U+FE6B for `@`, U+FF0F, U+2215,
-  U+2044 and U+29F8 for `/`, U+FF3C, U+FE68, U+2216 and U+29F5 for `\`.
+  U+115F, U+1160, U+3164, U+FFA0 and U+2800 and every code point Unicode marks
+  Other_Default_Ignorable or Variation_Selector (`\uXXXX`), and names escape
+  these look-alikes of the separators: U+FF20 and U+FE6B for `@`, U+FF0F,
+  U+2215, U+2044 and U+29F8 for `/`, U+FF3C, U+FE68, U+2216, U+29F5 and U+29F9
+  for `\`. The list of look-alikes is a list, not a proof that no other exists.
 - What the escaping guarantees: in a displayed name, a literal `@`, `/` or `\`
   is always the separator or escape it is, and no control, format, separator,
   invisible letter or invalid byte reaches the terminal raw. What it does NOT

@@ -116,7 +116,10 @@ func invisibleLetter(r rune) bool {
 	case 0x034f, 0x115f, 0x1160, 0x3164, 0xffa0, 0x2800:
 		return true
 	}
-	return false
+	// Every other default-ignorable code point (the variation selectors, the
+	// Khmer inherent vowels, the Mongolian free variation selectors, unassigned
+	// ones) draws nothing either.
+	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Variation_Selector, r)
 }
 
 // separatorLookalike reports the characters that look like the name
@@ -126,7 +129,7 @@ func separatorLookalike(r rune) bool {
 	switch r {
 	case 0xff20, 0xfe6b, // @
 		0xff0f, 0x2215, 0x2044, 0x29f8, // /
-		0xff3c, 0xfe68, 0x2216, 0x29f5: // \
+		0xff3c, 0xfe68, 0x2216, 0x29f5, 0x29f9: // \
 		return true
 	}
 	return false

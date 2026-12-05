@@ -111,8 +111,12 @@ func TestSafeNameEscapes(t *testing.T) {
 
 func TestSafeNameEscapesInvisibleLettersAndLookalikes(t *testing.T) {
 	r := func(c rune) string { return "a" + string(c) + "b" }
-	for _, c := range []rune{0x3164, 0x115f, 0x1160, 0xffa0, 0x2800, 0x34f} {
+	for _, c := range []rune{0x3164, 0x115f, 0x1160, 0xffa0, 0x2800, 0x34f,
+		0xfe00, 0xfe0f, 0xe0100, 0x180b, 0x17b4, 0x17b5, 0x2065, 0xfff0} {
 		want := fmt.Sprintf("a\\u%04xb", c)
+		if c > 0xffff {
+			want = fmt.Sprintf("a\\U%08xb", c)
+		}
 		if got := safeName(r(c)); got != want {
 			t.Errorf("safeName(U+%04X) = %q, want %q", c, got, want)
 		}
@@ -121,7 +125,7 @@ func TestSafeNameEscapesInvisibleLettersAndLookalikes(t *testing.T) {
 			t.Errorf("safeText(U+%04X) = %q, want %q", c, got, want)
 		}
 	}
-	for _, c := range []rune{0xff20, 0xfe6b, 0xff0f, 0x2215, 0x2044, 0x29f8, 0xff3c, 0xfe68, 0x2216, 0x29f5} {
+	for _, c := range []rune{0xff20, 0xfe6b, 0xff0f, 0x2215, 0x2044, 0x29f8, 0xff3c, 0xfe68, 0x2216, 0x29f5, 0x29f9} {
 		want := fmt.Sprintf("a\\u%04xb", c)
 		if got := safeName(r(c)); got != want {
 			t.Errorf("safeName(U+%04X) = %q, want %q", c, got, want)
