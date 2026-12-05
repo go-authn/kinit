@@ -9,13 +9,18 @@ import "fmt"
 // it ignores everything after the first child of an explicit tag, ignores whole
 // extra elements at the end of a SEQUENCE, and skips the header inside a
 // Ticket's [2] without looking at its tag. A generic "constructed elements are
-// exactly filled" walk (strictDER) cannot see those, because the junk is itself
-// well-formed DER. So the message is also checked against the RFC 4120 shape:
-// every field, in order, nothing else.
+// exactly filled" walk cannot see those, because the junk is itself well-formed
+// DER. So the message is checked against the RFC 4120 shape: every field, in
+// order, nothing else, and no byte after the element.
 //
 // A shape is one of: a leaf (any primitive element, whose content is opaque), a
 // SEQUENCE of named context-tagged fields, a SEQUENCE OF one element shape, or an
 // APPLICATION tag around one element.
+
+// maxDERDepth bounds the recursion; the real schema is under ten deep and
+// 64 KiB cannot nest deeper than this anyway, but a stack should not be the
+// thing that says so.
+const maxDERDepth = 64
 
 type shape struct {
 	app    byte    // APPLICATION number, with tag byte 0x60|app, one child

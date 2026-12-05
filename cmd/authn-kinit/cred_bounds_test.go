@@ -91,15 +91,16 @@ func TestDescribeCredRefusesTrailingBytes(t *testing.T) {
 	}
 }
 
-func TestRefuseTrailingEncPart(t *testing.T) {
-	if err := refuseTrailing([]byte{0x7d, 0x02, 0x30, 0x00}); err != nil {
+func TestCheckShapeTrailingBytes(t *testing.T) {
+	sh := &shape{app: 29, child: &shape{}}
+	if err := checkShape([]byte{0x7d, 0x02, 0x30, 0x00}, sh, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := refuseTrailing([]byte{0x7d, 0x02, 0x30, 0x00, 0x00}); err == nil {
-		t.Fatal("trailing byte accepted")
+	if err := checkShape([]byte{0x7d, 0x02, 0x30, 0x00, 0x00}, sh, 0); err == nil || !strings.Contains(err.Error(), "1 trailing") {
+		t.Fatalf("trailing byte: err = %v", err)
 	}
 	for _, b := range [][]byte{nil, {0x7d}, {0x7d, 0x80}, {0x7d, 0x85, 1, 2, 3, 4, 5}, {0x7d, 0x05}, {0x7f, 0x00}} {
-		if err := refuseTrailing(b); err == nil {
+		if err := checkShape(b, sh, 0); err == nil {
 			t.Errorf("%x accepted", b)
 		}
 	}
@@ -261,33 +262,6 @@ func TestDescribeCredRefusesTrailingBytesInsideTheMessage(t *testing.T) {
 	}
 	if _, err := describeCred(good, now); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestStrictDERDepth(t *testing.T) {
-	b := []byte{0x04, 0x00}
-	for i := 0; i < maxDERDepth+2; i++ {
-		b = derTLV(0xa0, b)
-	}
-	if err := refuseTrailing(b); err == nil || !strings.Contains(err.Error(), "deeply") {
-		t.Fatalf("err = %v", err)
-	}
-	ok := []byte{0x04, 0x00}
-	for i := 0; i < 3; i++ {
-		ok = derTLV(0xa0, ok)
-	}
-	if err := refuseTrailing(ok); err != nil {
-		t.Fatal(err)
-	}
-	if err := refuseTrailing(derTLV(0xa0, []byte{0x04, 0x00, 0x05})); err == nil {
-		t.Fatal("a stray byte inside a constructed element was accepted")
-	}
-	// A child whose own length overruns its parent: the child's error speaks.
-	if err := refuseTrailing(derTLV(0xa0, []byte{0x04, 0x05, 1})); err == nil || !strings.Contains(err.Error(), "exceeds") {
-		t.Fatalf("overrunning child: err = %v", err)
-	}
-	if err := refuseTrailing(nil); err == nil || !strings.Contains(err.Error(), "truncated") {
-		t.Fatalf("empty: err = %v", err)
 	}
 }
 

@@ -80,9 +80,6 @@ func describeCred(b []byte, now time.Time) (credInfo, error) {
 	if len(b) > maxCredSize {
 		return credInfo{}, fmt.Errorf("not a KRB-CRED: %d bytes, at most %d", len(b), maxCredSize)
 	}
-	if err := refuseTrailing(b); err != nil {
-		return credInfo{}, fmt.Errorf("not a KRB-CRED: %w", err)
-	}
 	if err := checkShape(b, shKRBCred, 0); err != nil {
 		return credInfo{}, fmt.Errorf("not a KRB-CRED: %w", err)
 	}
@@ -95,9 +92,6 @@ func describeCred(b []byte, now time.Time) (credInfo, error) {
 	}
 	if k.EncPart.EType != 0 {
 		return credInfo{}, fmt.Errorf("the credential part is encrypted (etype %d); only etype 0 is accepted", k.EncPart.EType)
-	}
-	if err := refuseTrailing(k.EncPart.Cipher); err != nil {
-		return credInfo{}, fmt.Errorf("EncKrbCredPart: %w", err)
 	}
 	if err := checkShape(k.EncPart.Cipher, shEncKrbCredPart, 0); err != nil {
 		return credInfo{}, fmt.Errorf("EncKrbCredPart: %w", err)

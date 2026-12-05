@@ -77,49 +77,6 @@ func derExtent(b []byte) (int, error) {
 	return hdr + l, nil
 }
 
-// maxDERDepth bounds the recursion of refuseTrailing; 64 KiB cannot nest deeper
-// than it anyway, but a stack should not be the thing that says so.
-const maxDERDepth = 64
-
-// refuseTrailing is nil when b is exactly one DER element and every
-// constructed element inside it is exactly filled by its children. gokrb5's
-// decoder (gofork asn1) ignores bytes left over at the end of a SEQUENCE or of
-// an explicit tag, so checking only the outermost length would let a second
-// payload ride along inside the message; this walks the whole tree. Primitive
-// contents (the opaque cipher of an EncryptedData) are not entered.
-func refuseTrailing(b []byte) error { return strictDER(b, 0) }
-
-func strictDER(b []byte, depth int) error {
-	if depth > maxDERDepth {
-		return errors.New("nested too deeply")
-	}
-	n, err := derExtent(b)
-	if err != nil {
-		return err
-	}
-	if n != len(b) {
-		return fmt.Errorf("%d trailing bytes after the element", len(b)-n)
-	}
-	if b[0]&0x20 == 0 {
-		return nil
-	}
-	hdr := 2
-	if b[1] >= 0x80 {
-		hdr += int(b[1] & 0x7f)
-	}
-	for rest := b[hdr:]; len(rest) > 0; {
-		m, err := derExtent(rest)
-		if err != nil {
-			return err
-		}
-		if err := strictDER(rest[:m], depth+1); err != nil {
-			return err
-		}
-		rest = rest[m:]
-	}
-	return nil
-}
-
 // safeText makes a name printable on a terminal: control characters (C0, DEL,
 // C1) and format characters (bidi overrides, zero-width) are written as \u
 // escapes, and invalid UTF-8 as \x. Line and paragraph separators too. A
