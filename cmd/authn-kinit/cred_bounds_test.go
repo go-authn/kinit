@@ -157,19 +157,20 @@ func TestDerExtentMessages(t *testing.T) {
 		{[]byte{0x7d, 0x85, 1, 2, 3, 4, 5}, "bad length"},
 		{[]byte{0x7d, 0x82, 1}, "bad length"},
 		{[]byte{0x7d, 0x05}, "exceeds"},
-		{[]byte{0x7d, 0x81, 0x05, 1}, "exceeds"},
+		{[]byte{0x7d, 0x81, 0x85, 1}, "exceeds"},
 		{[]byte{0x7d, 0x84, 0xff, 0xff, 0xff, 0xff}, "exceeds"},
 		{[]byte{0x7f, 0x00}, "high tag"},
 	} {
-		if _, err := derExtent(c.b); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := xDerExtent(c.b); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%x: err = %v, want %q", c.b, err, c.want)
 		}
 	}
-	if n, err := derExtent([]byte{0x7d, 0x81, 0x02, 1, 2, 3}); err != nil || n != 5 {
+	if n, err := derExtent(append([]byte{0x7d, 0x81, 0x80}, make([]byte, 0x80)...)); err != nil || n != 3+0x80 {
 		t.Errorf("long form: n = %d, err = %v", n, err)
 	}
 	// Both sides of the two length guards: the shortest valid elements.
-	for b, want := range map[string]int{"\x7d\x00": 2, "\x7d\x81\x00": 3, "\x7d\x84\x00\x00\x00\x01\x09": 7} {
+	for b, want := range map[string]int{"\x7d\x00": 2, "\x7d\x7f" + string(make([]byte, 0x7f)): 2 + 0x7f,
+		"\x7d\x82\x01\x00" + string(make([]byte, 0x100)): 4 + 0x100} {
 		if n, err := derExtent([]byte(b)); err != nil || n != want {
 			t.Errorf("%x: n = %d, err = %v, want %d", b, n, err, want)
 		}

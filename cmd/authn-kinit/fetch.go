@@ -112,8 +112,8 @@ func describeCred(b []byte, now time.Time) (credInfo, error) {
 	}
 	return credInfo{
 		// Escaped here, once, so that no caller can print a raw ESC.
-		Client: safeText(ti.PName.PrincipalNameString()), Realm: safeText(ti.PRealm),
-		Service: safeText(ti.SName.PrincipalNameString()),
+		Client: safePrincipal(ti.PName.NameString), Realm: safeName(ti.PRealm),
+		Service: safePrincipal(ti.SName.NameString),
 		Start:   ti.StartTime, End: ti.EndTime,
 	}, nil
 }
