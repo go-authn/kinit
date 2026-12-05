@@ -65,6 +65,12 @@ func derExtent(b []byte) (int, error) {
 		if n > 4 || len(b) < 2+n {
 			return 0, errors.New("bad length")
 		}
+		// DER (X.690 10.1) takes the shortest length encoding: no leading
+		// zero octet, and the long form only from 128 up. Two spellings of
+		// one length would let a second reader see another element.
+		if b[2] == 0 || (n == 1 && b[2] < 0x80) {
+			return 0, errors.New("non-minimal length is not DER")
+		}
 		l = 0
 		for _, c := range b[2 : 2+n] {
 			l = l<<8 | int(c)
@@ -77,20 +83,44 @@ func derExtent(b []byte) (int, error) {
 	return hdr + l, nil
 }
 
-// safeText makes a name printable on a terminal: control characters (C0, DEL,
-// C1) and format characters (bidi overrides, zero-width) are written as \u
-// escapes, and invalid UTF-8 as \x. Line and paragraph separators too. A
-// principal comes from a ticket the provider (or a file) controls, and an ESC
-// in it would drive the terminal. Not escaped: backslash, '@', '/' and
-// invisible letters (spoofing only, no terminal effect).
-func safeText(s string) string {
+// safeText makes text printable on a terminal: control characters (C0, DEL,
+// C1), format characters (bidi overrides, zero-width) and spaces other than
+// U+0020 (no-break, em space...) are written as \u escapes, and invalid UTF-8
+// as \x. Line and paragraph separators too. The text may come from a ticket
+// the provider (or a file) controls, and an ESC in it would drive the
+// terminal. Backslash, '@' and '/' are left alone: this is for sentences
+// (error lines) that hold URLs and paths. A principal name goes through
+// safeName.
+func safeText(s string) string { return escapeText(s, false) }
+
+// safeName is safeText for one component of a principal name or for a realm,
+// which a caller joins with '/' and '@': those two and backslash are escaped
+// too, so that a component "a@B" or "krbtgt/X" cannot pass for two
+// components, or for another realm, in what is displayed.
+func safeName(s string) string { return escapeText(s, true) }
+
+// safePrincipal shows a principal's components as name/name, each escaped.
+func safePrincipal(components []string) string {
+	out := make([]string, len(components))
+	for i, c := range components {
+		out[i] = safeName(c)
+	}
+	return strings.Join(out, "/")
+}
+
+func escapeText(s string, name bool) string {
 	var sb strings.Builder
 	for i := 0; i < len(s); {
 		r, n := utf8.DecodeRuneInString(s[i:])
 		switch {
 		case r == utf8.RuneError && n == 1:
 			fmt.Fprintf(&sb, `\x%02x`, s[i])
-		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == ' ' || r == ' ':
+		case name && (r == '@' || r == '/' || r == '\\'):
+			// The escape of RFC 4120 and MIT's krb5: backslash, then the character.
+			sb.WriteByte('\\')
+			sb.WriteRune(r)
+		case (unicode.Is(unicode.Zs, r) && r != ' ') ||
+			unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == ' ' || r == ' ':
 			if r > 0xffff {
 				fmt.Fprintf(&sb, `\U%08x`, r)
 			} else {

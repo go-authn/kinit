@@ -293,7 +293,7 @@ func TestDescribeCred(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Client != "alice@univ.example" || info.Realm != "EXAMPLE.ORG" || info.Service != "krbtgt/EXAMPLE.ORG" {
+	if info.Client != `alice\@univ.example` || info.Realm != "EXAMPLE.ORG" || info.Service != "krbtgt/EXAMPLE.ORG" {
 		t.Errorf("%+v", info)
 	}
 	for name, b := range map[string][]byte{
@@ -371,7 +371,7 @@ func TestMachineTokenAndCommand(t *testing.T) {
 			t.Errorf("mode %v, want 0600", st.Mode().Perm())
 		}
 	}
-	if !strings.Contains(buf.String(), "krbtgt/EXAMPLE.ORG for alice@univ.example@EXAMPLE.ORG") {
+	if !strings.Contains(buf.String(), `krbtgt/EXAMPLE.ORG for alice\@univ.example@EXAMPLE.ORG`) {
 		t.Errorf("the summary:\n%s", buf.String())
 	}
 

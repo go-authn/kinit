@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.3.7
+
+Residual findings of the v0.3.6 review (go-authn/kinit#19).
+
+- Fixed: a KRB-CRED whose lengths are not spelled the DER way (X.690 10.1: a
+  leading zero octet, or the long form for a length under 128) is refused, in
+  the outer element or in any field. Two spellings of one length let a second
+  reader see another element. This refuses what no conforming provider sends,
+  hence a patch release.
+- Fixed: a displayed principal or realm now writes `@`, `/` and `\` with a
+  backslash (`alice\@univ.example`, the escape of RFC 4120 and MIT krb5), so a
+  component `a@EVIL.ORG` or `krbtgt/X` cannot pass for another realm or for two
+  components; and spaces other than U+0020 (no-break, ideographic, line and
+  paragraph separators) are written as `\u` escapes like the other invisible
+  characters. Sentences (error lines) keep `@`, `/` and `\`. **Output
+  change:** the client of a ticket whose name holds an `@` is now shown with
+  `\@`.
+- Tests: every guard that only a panic used to catch (`derExtent` and
+  `checkShape` on cut input, the TicketInfo count, the empty session key) has a
+  test asserting its message, and `fetchTGT`'s issuer, request, failure and
+  redirect rules are each asserted (a stub transport, no network). New fuzz
+  seeds for non-minimal lengths.
+
 ## v0.3.6
 
 Three defects found by the 2026-12-04 go-authn audit. The input here is a
