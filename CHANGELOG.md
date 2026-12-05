@@ -16,9 +16,12 @@ KRB-CRED (RFC 4120 5.8, a `.kirbi` file), not an MIT ccache.
   that nothing was allocated.
 - Fixed: bytes after the end of the message were ignored by the decoder and
   passed on to the logon session. A KRB-CRED is one DER element, so trailing
-  bytes after it, inside any constructed element of it (the decoder ignores
-  those too, so the whole tree is walked, depth-bounded), or after the
-  EncKrbCredPart, are now refused.
+  bytes after it, inside any constructed element of it, or after the
+  EncKrbCredPart, are now refused. The decoder also skips well-formed extra
+  elements (after the first child of an explicit tag, at the end of a
+  SEQUENCE) and the header inside a Ticket's `[2]`, so the message and the
+  EncKrbCredPart are also checked against the RFC 4120 shape (every field, in
+  order, nothing else; depth-bounded).
 - Fixed: a principal or realm holding an ESC or another control, format (bidi
   override, zero-width) or invalid-UTF-8 byte was printed as is, so a ticket
   could drive the terminal. Such bytes are written as `\u` / `\x` escapes,

@@ -225,13 +225,36 @@ func derBody(b []byte) []byte {
 func TestDescribeCredRefusesTrailingBytesInsideTheMessage(t *testing.T) {
 	now := time.Now()
 	good := makeCred(t, now.Add(time.Hour), 0, true)
-	junk := []byte("payload that rides along 123456")
+	// Well-formed DER junk: the decoder skips these too, so only a shape
+	// check sees them (second review of #19).
+	junk := derTLV(0x04, []byte("payload that rides along 123456"))
 	seq := derBody(good)
 	// After the SEQUENCE, inside [APPLICATION 22].
 	inApp := derTLV(0x76, append(append([]byte{}, seq...), junk...))
-	// After the last field, inside the SEQUENCE.
+	// After the last field, inside the SEQUENCE: a loose element, and an
+	// unknown [9] field.
 	inSeq := derTLV(0x76, derTLV(0x30, append(append([]byte{}, derBody(seq)...), junk...)))
-	for name, b := range map[string][]byte{"in the application tag": inApp, "in the sequence": inSeq} {
+	inSeq9 := derTLV(0x76, derTLV(0x30, append(append([]byte{}, derBody(seq)...), derTLV(0xa9, junk)...)))
+	// Raw junk behind the Ticket's inner SEQUENCE, with [2] made primitive so
+	// that a walk of constructed elements never enters it.
+	body := derBody(seq)
+	var off int
+	for off = 0; body[off] != 0xa2; {
+		n, err := derExtent(body[off:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		off += n
+	}
+	n2, _ := derExtent(body[off:])
+	prim := append([]byte{}, body[:off]...)
+	prim = append(prim, derTLV(0xa2, derTLV(0x04, []byte("not der at all, 39 bytes of raw junk!!")))...)
+	prim = append(prim, body[off+n2:]...)
+	primitiveTickets := derTLV(0x76, derTLV(0x30, prim))
+	for name, b := range map[string][]byte{
+		"in the application tag": inApp, "in the sequence": inSeq, "unknown field": inSeq9,
+		"primitive tickets": primitiveTickets,
+	} {
 		if _, err := describeCred(b, now); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
@@ -265,5 +288,29 @@ func TestStrictDERDepth(t *testing.T) {
 	}
 	if err := refuseTrailing(nil); err == nil || !strings.Contains(err.Error(), "truncated") {
 		t.Fatalf("empty: err = %v", err)
+	}
+}
+
+func TestCheckShape(t *testing.T) {
+	i := derTLV(0x02, []byte{1})
+	o := derTLV(0x04, []byte{1})
+	ok := derTLV(0x30, append(derTLV(0xa0, i), derTLV(0xa1, o)...))
+	if err := checkShape(ok, shHostAddr, 0); err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range map[string][]byte{
+		"extra element in a field": derTLV(0x30, append(derTLV(0xa0, append(append([]byte{}, i...), o...)), derTLV(0xa1, o)...)),
+		"unknown field":            derTLV(0x30, append(append(derTLV(0xa0, i), derTLV(0xa1, o)...), derTLV(0xa2, o)...)),
+		"missing field":            derTLV(0x30, derTLV(0xa0, i)),
+		"fields out of order":      derTLV(0x30, append(derTLV(0xa1, o), derTLV(0xa0, i)...)),
+		"constructed leaf":         derTLV(0x30, append(derTLV(0xa0, derTLV(0x30, nil)), derTLV(0xa1, o)...)),
+		"not a sequence":           derTLV(0x31, nil),
+	} {
+		if err := checkShape(b, shHostAddr, 0); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := checkShape(ok, &shape{app: 1, child: shHostAddr}, 0); err == nil {
+		t.Error("wrong application tag accepted")
 	}
 }
