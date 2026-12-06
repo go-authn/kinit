@@ -36,8 +36,8 @@ program receives an access token with the `kerberos` scope. It posts that to
 one ticket, a session key, not expired, etype 0; names are printed escaped:
 `@`, `/` and `\` inside a name component as `\@`, `\/` and `\\`, control,
 format, separator and default-ignorable (invisible) characters, and the best
-known look-alikes of `@`, `/` and `\` (not every confusable), as `\uXXXX`,
-invalid UTF-8 bytes as `\xNN`), and submits it with
+known look-alikes of `@`, `/` and `\` (not every confusable), as `\uXXXX` (`\UXXXXXXXX` above
+U+FFFF), invalid UTF-8 bytes as `\xNN`), and submits it with
 `LsaCallAuthenticationPackage(KerbSubmitTicketMessage)` to the current logon
 session. That call needs no privilege. It must run in the person's interactive
 session: from plain SSH, or as a service or SYSTEM task, it fails or fills the

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.10
+
+Documentation only; no behaviour change.
+
+- Docs: correction to the v0.3.9 entry below: the README already described the
+  wider escaping rule at v0.3.8; v0.3.9 only wrapped that line.
+- Docs: escapes are `\uXXXX` (four hex digits) for code points up to U+FFFF
+  and `\UXXXXXXXX` (eight hex digits) above it, as in `escapeText`. The README
+  and the v0.3.8 entry mention only the first form; the README now gives both.
+
 ## v0.3.9
 
 Documentation only; no behaviour change.
