@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.9
+
+Documentation only; no behaviour change.
+
+- Docs: the v0.3.8 entry below says "invisible letters" and "invisible
+  letter". The rule it describes is wider: it covers every default-ignorable
+  code point (variation selectors, Khmer inherent vowels, Mongolian free
+  variation selectors, unassigned ones) and, in names, the look-alikes of `@`,
+  `/` and `\`. The code comment on `invisibleLetter` and the README line on
+  escaped names now say so, and the README line is wrapped.
+
 ## v0.3.8
 
 Residual findings of the v0.3.7 review (go-authn/kinit#20).
