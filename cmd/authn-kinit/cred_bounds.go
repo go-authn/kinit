@@ -109,8 +109,10 @@ func safePrincipal(components []string) string {
 }
 
 // invisibleLetter reports the characters that draw nothing yet are not
-// control or format characters: the Hangul fillers, the Braille blank and the
-// combining grapheme joiner.
+// control or format characters: the combining grapheme joiner, the Hangul
+// fillers and the Braille blank, plus every code point Unicode marks
+// Other_Default_Ignorable or Variation_Selector (variation selectors, Khmer
+// inherent vowels, Mongolian free variation selectors, unassigned ones).
 func invisibleLetter(r rune) bool {
 	switch r {
 	case 0x034f, 0x115f, 0x1160, 0x3164, 0xffa0, 0x2800:
