@@ -143,7 +143,7 @@ directly. After a failed attempt `klist purge` before trying again (a second
 
 ## Status
 
-The pure parts are unit-tested on Linux, macOS and Windows; the Windows lane
+The pure parts are unit-tested on Linux and Windows; the Windows lane
 also checks that the Local Security Authority refuses a malformed ticket with a
 status. The proof with a real KDC and a real Windows 11 machine is recorded in
 the pull request that added this program.
