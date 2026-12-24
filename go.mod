@@ -1,6 +1,6 @@
 module github.com/go-authn/kinit
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/go-authn/harden v0.2.0
@@ -19,6 +19,6 @@ require (
 	github.com/jcmturner/dnsutils/v2 v2.0.0 // indirect
 	github.com/jcmturner/rpc/v2 v2.0.3 // indirect
 	github.com/spf13/pflag v1.0.9 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 )
